@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Swedish Breweries Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+  <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+  <style>
+    html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; }
+    header { background: #2b2118; color: #f2e6d0; padding: 12px 18px; }
+    header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+    header p { margin: 2px 0 0; font-size: 0.8rem; opacity: 0.8; }
+    header { position: relative; z-index: 2000; }
+    #search { position: relative; margin-top: 8px; max-width: 360px; }
+    #q { width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 1rem; border: 0; border-radius: 6px; }
+    #results { position: absolute; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 0; list-style: none;
+      background: #fff; color: #222; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.3);
+      max-height: 50vh; overflow: auto; display: none; }
+    #results li { padding: 8px 10px; cursor: pointer; }
+    #results li small { display: block; color: #666; }
+    #results li:hover, #results li.active { background: #f4ead6; }
+    #map { flex: 1; }
+    .popup h2 { margin: 0 0 4px; font-size: 1rem; }
+    .popup p { margin: 2px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Svenska bryggerier <span id="count"></span></h1>
+    <p>Click a marker for details. Source: Svenska Ölfrämjandet's brewery list (as of 2018, so some may have closed). Pins mark the town, not the exact address.</p>
+    <div id="search">
+      <input id="q" type="search" placeholder="sök på ett bryggeri eller en ort..." autocomplete="off">
+      <ul id="results"></ul>
+    </div>
+  </header>
+  <div id="map"></div>
+
+  <script>
+   
+    const breweries = [
+      { name: "137:ans Kök & Bar", town: "Södertälje", lat: 59.192524, lng: 17.623069, info: "Bryggpub" },
+      { name: "1413 Bryggkultur", town: "Landskrona", lat: 55.892782, lng: 12.810595 },
+      { name: "3 små rum 3,5 m", town: "Göteborg", lat: 57.699083, lng: 11.973654, web: "https://3smarum.se", info: "Bryggpub" },
+      { name: "Ahlafors Bryggerier", town: "Alafors", lat: 57.925189, lng: 12.100822, web: "https://ahlafors.se", info: "Mikrobryggeri grundat 1996 en av sveriges äldsta mikrobryggerier" },
+      { name: "Centralbryggeriet", town: "Linköping", lat: 58.422228, lng: 15.614957, web: "https://centralbryggeriet.se" },
+      { name: "Apex brewing company", town: "Örebro", lat: 59.302049, lng: 15.244678, web: "https://www.instagram.com/apexbrewingcompany/" },
+      { name: "Bakgårdens Lilla Pikobryggeri", town: "Gällö", lat: 62.93, lng: 15.235, web: "https://xn--bakgrden-d0a.se" },
+      { name: "BarlindBeer", town: "Björkö", lat: 57.733232, lng: 11.672280 },
+      { name: "Barlingbo Bryggeri", town: "Barlingbo", lat: 57.633162, lng: 18.299775, web: "https://barlingbobryggeri.se" },
+      { name: "Bearded Rabbit", town: "Göteborg", lat: 57.713158, lng: 11.993277, web: "https://beardedrabbit.com" },
+      { name: "Beerbliotek", town: "Göteborg", lat: 57.681568, lng: 11.908332, web: "https://beerbliotek.se" },
+      { name: "The Beer Factory Leksand", town: "Leksand", lat: 60.725834, lng: 15.000231, web: "https://thebeerfactory.se" },
+      { name: "Benestad Bryggeri", town: "Alvesta", lat: 56.872900, lng: 14.545599, web: "https://benestadbryggeri.se" },
+      { name: "Björka Brygghus", town: "Mora", lat: 61.002613, lng: 14.537124, web: "https://bjorkabrygghus.se" },
+      { name: "Borås Bryggeri", town: "Borås", lat: 57.723969, lng: 12.871506, web: "https://borasbryggeri.se", info: "grundat 2012" },
+      { name: "Bredaryds Wärdshus och Bryggeri", town: "Bredaryd", lat: 57.174672, lng: 13.733122, web: "https://bredarydswardshus.se", info: "Brewpub" },
+      { name: "Brewski", town: "Helsingborg", lat: 56.03306, lng: 12.704321 },
+      { name: "Brygghus 19", town: "Karlshamn", lat: 56.167019, lng: 14.860504, web: "https://brygghus19.se", info: "Founded 2013" },
+      { name: "Brygghuset Finn", town: "Landskrona", lat: 55.866217, lng: 12.831484, web: "https://brygghusetfinn.se", info: "Microbrewery" },
+      { name: "Bryggverket", town: "Umeå", lat: 63.847508, lng: 20.213643 },
+      { name: "Bröderna Bommen Bryggeri", town: "Njurundabommen", lat: 62.273830, lng: 17.3661667, web: "https://brodernabommen.se" },
+      { name: "Carlsberg Sverige", town: "Falkenberg", lat: 56.900729, lng: 12.640377, web: "https://carlsberg.se" },
+      { name: "Charlis Brygghus", town: "Fjälkinge", lat: 56.005186, lng: 14.735774, web: "https://charlis.se", info: "Microbrewery, founded 2010" },
+      { name: "Danderyds Bryggeri", town: "Danderyd", lat: 59.2415334, lng: 18.010249 },
+      { name: "Den Bryggande Holländaren", town: "Gnesta", lat: 59.041404, lng: 17.327961, web: "https://denbryggandehollandaren.se" },
+      { name: "Dugges bryggeri", town: "Landvetter", lat: 57.676867, lng: 12.247444, web: "https://dugges.se", info: "Microbrewery, founded 2005" },
+      { name: "Electric Nurse", town: "Landvetter", lat: 57.676867, lng: 12.247444, web: "https://electricnurse.se" },
+      { name: "Eskilstuna Ölkultur", town: "Eskilstuna", lat: 59.375493, lng: 16.508725, web: "https://eskilstunaolkultur.se", info: "Microbrewery" },
+      { name: "Ferna Forge Brewery", town: "Skinnskatteberg", lat: 59.778159, lng: 15.860506, web: "https://fernabrew.se" },
+      { name: "Emmaboda Bryggeri", town: "Emmaboda", lat: 56.631663, lng: 15.561228, web: "https://rasslebrygd.se" },
+      { name: "Falu Brygghus", town: "Falun", lat: 60.593962, lng: 15.699447, web: "https://falubrygghus.se" },
+      { name: "Fireside Brewery", town: "Borgholm", lat: 56.773739, lng: 16.575191, web: "https://firesidebrewery.se" },
+      { name: "Fjäderholmarnas Bryggeri", town: "Fjäderholmarna", lat: 59.510594, lng: 17.568948, web: "https://fjaderholmarnasbryggeri.se" },
+      { name: "Fulltofta Gårdsbryggeri", town: "Fulltofta", lat: 55.880050, lng: 13.583488, web: "https://fulltofta.com" },
+      { name: "Gamla Enskede Bryggeri", town: "Enskede", lat: 59.2986, lng: 18.0617, web: "https://gamlaenskedebryggeri.se", info: "Producerar enbart folköl" },
+      { name: "Gamla Hesselby Bryggeri", town: "Hässelby", lat: 59.378358, lng: 17.810267, web: "https://hesselbybryggeri.se" },
+      { name: "Grebbestad Bryggeri", town: "Grebbestad", lat: 58.694997, lng: 11.257753, web: "https://grebbestad-bryggeri.se", info: "Microbrewery" },
+      { name: "Grythyttans Brygghus", town: "Grythyttan", lat: 59.783545, lng: 14.527982, web: "https://grythyttansbrygghus.se" },
+      { name: "Grästorps lilla edet Bryggeri", town: "Grästorp", lat: 58.135219, lng: 12.127440 },
+      { name: "Gäddede Källarbryggeri", town: "Gäddede", lat: 64.500356, lng: 14.146186, info: "Microbrewery" },
+      { name: "Göteborgs Nya Bryggeri", town: "Göteborg", lat: 57.650813, lng: 11.941707, web: "https://gbgnyabryggeri.se" },
+      { name: "Halmstad Brygghus", town: "Halmstad", lat: 56.690693, lng: 12.871124, web: "https://halmstadbrygghus.se" },
+      { name: "Hantverksbryggeriet", town: "Västerås", lat: 59.590394, lng: 16.621388, web: "https://hantverksbryggeriet.se", info: "Microbrewery, founded 2003" },
+      { name: "Helsingborgs Bryggeri", town: "Helsingborg", lat: 56.034147, lng: 12.704580, web: "https://helsingborgsbryggeri.se", info: "Microbrewery, founded 2010" },
+      { name: "Helsinge Ångbryggeri", town: "Ljusne", lat: 61.217078, lng: 17.147815, web: "https://bryggverket.com", info: "Microbrewery, founded 2004" },
+      { name: "Hernö Hantverksöl", town: "Härnösand", lat: 62.623774, lng: 17.949606, web: "https://hernohantverksol.se", info: "Microbrewery" },
+      { name: "Hop Shed Brew pub", town: "Follingbo", lat: 57.648686, lng: 18.354739, web: "https://hopshedbrewery.se" },
+      { name: "Hyllie Bryggeri", town: "Malmö", lat: 55.612050, lng: 12.999067, web: "https://hylliebryggeri.se" },
+      { name: "Härjedalens Bryggeri", town: "Tännäs", lat: 62.441064, lng: 12.685308, web: "https://harjebrygg.se", info: "Microbrewery, founded 2015" },
+      { name: "Höganäs Bryggeri", town: "Höganäs", lat: 56.206287, lng: 12.555444, web: "https://hoganasbryggeri.com", info: "Microbrewery, founded 2013" },
+      { name: "Hönöbryggeriet", town: "Hönö", lat: 57.707993, lng: 11.665666, web: "https://honobryggeriet.se" },
+      { name: "Jädraås Bryggeri", town: "Jädraås", lat: 60.686410, lng: 17.160590 },
+      { name: "Jämtlands Bryggeri", town: "Pilgrimstad", lat: 62.951299, lng: 15.046411, web: "https://jamtlandsbryggeri.se", info: "Microbrewery" },
+      { name: "Järvsö Bryggeri", town: "Järvsö", lat: 61.722660, lng: 16.160620, info: "Microbrewery, founded 2013" },
+      { name: "Kackelbryggeriet", town: "Öland", lat: 56.795467, lng: 16.621514, web: "https://kackelbryggeriet.com" },
+      { name: "Kallholmens Maltbryggeri", town: "Skelleftehamn", lat: 64.683456, lng: 21.219601, web: "https://maltbryggeriet.se", info: "Microbrewery, founded 2011" },
+      { name: "Klackabackens Bryggeri", town: "Kristianstad", lat: 56.051848, lng: 14.013437, web: "https://klackabacken.se", info: "Microbrewery, founded 2012" },
+      { name: "Klinte Bryggeri", town: "Klintehamn", lat: 57.386423, lng: 18.204694 },
+      { name: "Klövsjö Gårdsbryggeri", town: "Klövsjö", lat: 62.532893, lng: 14.195017, web: "https://kgb-bryggeri.se" },
+      { name: "Knäppingen", town: "Norrköping", lat: 58.589897, lng: 16.180126, web: "https://knappingen.se" },
+      { name: "Kopparbergs Bryggeri", town: "Kopparberg", lat: 59.879851, lng: 15.006985, web: "https://kopparbergs.se", info: "" },
+      { name: "Kornheddinge Bryggerikompani", town: "Staffanstorp", lat: 55.632498, lng: 13.287323, web: "https://kornheddingebryggerikompani.se" },
+      { name: "Krönleins Bryggeri", town: "Halmstad", lat: 56.676069, lng: 12.855238, web: "https://kroenleins.se", info: "Grundat 1836; Döptes om till Krönleins 1996" },
+      { name: "Kullabrygg", town: "Höganäs", lat: 56.282514, lng: 12.496627, web: "https://kullahalvonsvingard.com" },
+      { name: "Kvarnagårdens Bryggeri", town: "Braås", lat: 57.079178, lng: 15.063855, web: "https://kvarnagardensbryggeri.se" },
+      { name: "Leufstabruk Bryggeri", town: "Lövstabruk", lat: 60.406277, lng: 17.885627, web: "https://leufstabrukbryggeri.se" },
+      { name: "Lottas Mikrobryggeri", town: "Umeå", lat: 63.827396, lng: 20.264107, web: "https://lottas.nu" },
+      { name: "Lundabryggeriet", town: "Torna Hällestad", lat: 55.676082, lng: 13.425805, web: "https://lundabryggeriet.se" },
+      { name: "Majornas Bryggeri", town: "Göteborg", lat: 57.693596, lng: 11.918753, web: "https://majornasbryggeri.se" },
+      { name: "Malmö Brewing Co", town: "Malmö", lat: 55.593403, lng: 13.007623, web: "https://malmobrygghus.se" },
+      { name: "Marbäcks Öl", town: "Ulricehamn", lat: 57.740616, lng: 13.430198, web: "https://marbacksol.com" },
+      { name: "Mora Bryggeri", town: "Mora", lat: 61.022062, lng: 14.591130, web: "https://morabryggeri.se", info: "Microbrewery, founded 2003" },
+      { name: "Möllys Bryggeri", town: "Eskilstuna", lat: 59.372890, lng: 16.529784 },
+      { name: "Nacka Bryggeri", town: "Nacka", lat: 59.295516, lng: 18.259907, web: "https://nackabryggeri.se" },
+      { name: "Nils Oscar", town: "Nyköping", lat: 58.747824, lng: 17.006441, web: "https://nilsoscar.se", info: "Microbrewery, founded 1996" },
+      { name: "kävlinge Bryggeri", town: "Kävlinge", lat: 55.791415, lng: 13.123641, web: "https://nollfyrasex.se" },
+      { name: "Nora Brygghus", town: "Nora", lat: 59.519868, lng: 15.028636 },
+      { name: "Ekerö brygghus", town: "Ekerö", lat: 59.273987, lng: 17.847166, web: "https://nkbrewers.com" },
+      { name: "Norrköpings Bryggeri", town: "Norrköping", lat: 58.586168, lng: 16.202694, web: "https://norrkopingsbryggeri.se" },
+      { name: "Nya Carnegiebryggeriet", town: "Stockholm", lat: 59.305366, lng: 18.098557, web: "https://nyacarnegiebryggeriet.se" },
+      { name: "Nya Victoria", town: "Falköping", lat: 58.167898, lng: 13.543248, web: "https://nyavictoria.se" },
+      { name: "Nyckelbryggerier", town: "Luleå", lat: 65.685025, lng: 20.977346, web: "https://nyckelbryggerier.se", info: "Founded 1896; Restarted 1999 and 2004" },
+      { name: "Bryggeri Nyckelbydal", town: "Ekerö", lat: 59.280790, lng: 17.762953, web: "https://bryggerinyckelbydal.se" },
+      { name: "Nynäshamns Ångbryggeri", town: "Nynäshamn", lat: 58.904297, lng: 17.946835, web: "https://nyab.se", info: "Microbrewery, founded 1997; Capacity 300,000 l/year" },
+      { name: "Närke Kulturbryggeri", town: "Örebro", lat: 59.282670, lng: 15.232481, web: "https://kulturbryggeri.se", info: "Labolina finns där ibland och borde brygga pastrypils" },
+      { name: "Nääs Gårdsbryggeri", town: "Näs", lat: 58.953570, lng: 15.056474, web: "https://naasbrygg.se" },
+      { name: "Oceanbryggeriet", town: "Göteborg", lat: 57.648955, lng: 11.994258, web: "https://oceanbryggeriet.se", info: "Microbrewery, founded 2006" },
+      { name: "Onsala Hantverksbryggeri", town: "Onsala", lat: 57.404331, lng: 11.996427, web: "https://onsalahantverksbryggeri.se", info: "Microbrewery" },
+      { name: "O/O Brewing", town: "Göteborg", lat: 57.734596, lng: 11.990424, web: "https://oobrewing.com" },
+      { name: "Oppigårds Bryggeri", town: "Hedemora", lat: 60.256440, lng: 15.884097, web: "https://oppigards.com", info: "Mikrobryggeri, grundat 2003. kapacitet 1,5 till 2 miljoner liter per år" },
+      { name: "PangPang Brewery", town: "Hökarängen", lat: 59.254589, lng: 18.074176, web: "https://pangpangbrewery.se", info: "Microbrewery, founded 2011" },
+      { name: "Pax Brygghus", town: "Flyinge", lat: 55.752943, lng: 13.360195, web: "https://paxbrygghus.se" },
+      { name: "PKLK Bryggeri", town: "Enskede", lat: 59.265751, lng: 18.125391 },
+      { name: "Poppels Bryggeri", town: "Mölnlycke", lat: 57.749006, lng: 12.176498, web: "https://poppels.se" },
+      { name: "Qvarnens bryggeri & Destilleri", town: "mölndal", lat: 57.65710, lng: 12.030807, web: "https://qvarnens.se" },
+      { name: "Qvänum Mat och Malt", town: "Kvänum", lat: 58.287622, lng: 13.158554, web: "https://qmm.se", info: "Brewpub" },
+      { name: "Remmarlövs Bryggeri", town: "Remmarlöv", lat: 55.840922, lng: 13.238839, web: "https://remmarlov.se" },
+      { name: "Revsunds Brewery", town: "Gällö", lat: 62.901572, lng: 15.123848, web: "https://revsundsbrewery.se" },
+      { name: "Roel Brewery", town: "Linköping", lat: 58.406525, lng: 15.612721, web: "https://roel.se", info: "Microbrewery, founded 1998" },
+      { name: "Roslags Näsby Bryggeri", town: "Täby", lat: 59.439678, lng: 18.059263, web: "https://rnbrygg.se" },
+      { name: "Rotbrunna Gårdsbryggeri", town: "Enköping", lat: 59.717183, lng: 17.067071 },
+      { name: "Råå Bryggeri", town: "Helsingborg", lat: 56.012239, lng: 12.719518, web: "https://raabryggeri.com" },
+      { name: "Rådanäs Bryggeri", town: "Mölnlycke", lat: 57.669429, lng: 12.145384, info: "Microbrewery" },
+      { name: "Dalabryggeri", town: "Rättvik", lat: 60.895635, lng: 15.137153 },
+      { name: "Röstånga Rajraj", town: "Röstånga", lat: 55.572280, lng: 13.563856 },
+      { name: "Sad Robot Brewery", town: "Aröd", lat: 57.736936, lng: 11.954220, web: "https://sadrobot.se" },
+      { name: "Sahlins Brygghus", town: "Borlänge", lat: 60.455316, lng: 15.395475, web: "https://sahlinsbrygghus.com" },
+      { name: "Sibbarps Husbryggeri", town: "Limhamn", lat: 55.576108, lng: 12.927186, web: "https://sibbarpshusbryggeri.se" },
+      { name: "Sideburn Brewery", town: "Gnarp", lat: 62.041478, lng: 17.117791, web: "https://sideburnbrewery.se", info: "Founded 2013" },
+      { name: "Sigtuna Brygghus", town: "Rosersberg", lat: 59.611502, lng: 17.895476, web: "https://sigtunabrygghus.se", info: "Microbrewery, founded 2005" },
+      { name: "Skebo Bruksbryggeri", town: "Skebobruk", lat: 59.968224, lng: 18.610815, web: "https://skebobruksbryggeri.se", info: "Microbrewery, founded 2006" },
+      { name: "Skelderwikens Brygghus", town: "Ängelholm", lat: 62.097987, lng: 16.812131 },
+      { name: "Skånehill Gård", town: "Kvidinge", lat: 56.128741, lng: 13.078959, web: "https://skanehill.se", info: "Microbrewery" },
+      { name: "Skäggalösa Ångbryggeri", town: "Grimslöv", lat: 56.73926, lng: 14.629432, web: "https://skaggalosa.se" },
+      { name: "Slottskällans Bryggeri", town: "Uppsala", lat: 59.58043, lng: 16.496496, web: "https://slottskallan.se", info: "Microbrewery, founded 1998" },
+      { name: "Solna Bryggeri", town: "Solna", lat: 59.371054, lng: 18.000623, web: "https://solnabryggeri.se" },
+      { name: "South Plains Brewing Company", town: "Malmö", lat: 55.619294, lng: 13.036002, web: "https://southplains.se", info: "Microbrewery, founded 2012; Also brews in Denmark" },
+      { name: "Spendrups Bryggeri", town: "Grängesberg", lat: 60.076240, lng: 15.013204, web: "https://spendrups.se", },
+      { name: "Gotlands Bryggeri", town: "Visby", lat: 57.641690, lng: 18.294833, web: "https://gotlandsbryggeri.se", info: "del av Spendrups" },
+      { name: "Spike Brewery", town: "Göteborg", lat: 57.728395, lng: 12.001966, web: "https://spikebrewery.com", info: "Also a brewpub" },
+      { name: "Stigbergets Bryggeri", town: "Göteborg", lat: 57.723488, lng: 12.001109, web: "https://stigbergetsbryggeri.se" },
+      { name: "Sthlm Brewing Co", town: "Stockholm", lat: 59.342748, lng: 18.119399, web: "https://sthlmbrewing.com" },
+      { name: "Stockeboda Gårdsbryggeri", town: "Gärsnäs", lat: 55.582443, lng: 14.232152, web: "https://stockeboda.se" },
+      { name: "Strandlida Bryggeri", town: "Halmstad", lat: 56.674940, lng: 12.802357, web: "https://strandlida.se" },
+      { name: "Stränge Brewing Company", town: "Strängnäs", lat: 59.474616, lng: 17.025078, web: "https://strangebrewingcompany.se" },
+      { name: "Strömsholms Brygghus", town: "Köping", lat: 59.50303, lng: 16.007287, web: "https://stromsholmsbrygghus.se" },
+      { name: "Omnipollos Kyrka", town: "Sundbyberg", lat: 59.363627, lng: 17.966314, web: "https://www.omnipolloskyrka.com/" },
+      { name: "Sälens Fjällbryggeri", town: "Sälen", lat: 61.165173, lng: 13.213180, web: "https://gustavgrill.se" },
+      { name: "Södra Maltfabriken", town: "Haninge", lat: 59.162366, lng: 18.161596, web: "https://sodramaltfabriken.se" },
+      { name: "Television Brewing Co", town: "Stockholm", lat: 59.351188, lng: 17.967981, web: "https://televisionbrew.com" },
+      { name: "U&ME Beer", town: "Umeå", lat: 63.8253111, lng: 20.275441 },
+      { name: "Unibärsum", town: "Skarpnäck", lat: 59.265747, lng: 18.125419, web: "https://unibarsum.com" },
+      { name: "Walhöll Brygghus", town: "Söderbärke", lat: 60.072679, lng: 15.581420, web: "https://walholl.se" },
+      { name: "Wapnö Bryggeri", town: "Halmstad", lat: 56.713071, lng: 12.839738, web: "https://wapno.se" },
+      { name: "Vareböke Bryggeri", town: "Älmhult", lat: 56.547232, lng: 14.048528, web: "https://vareboke.se" },
+      { name: "Waxholms Bryggeri", town: "Vaxholm", lat: 59.393764, lng: 18.437009, web: "https://waxholmsbryggeri.se" },
+      { name: "Vega Bryggeri", town: "Göteborg", lat: 57.719218, lng: 11.973414, web: "https://vegabryggeri.se" },
+      { name: "Beersmiths", town: "Göteborg", lat: 57.652227, lng: 11.937789, web: "https://beersmiths.se/" },
+      { name: "Spruthuset", town: "Falun", lat: 60.606814, lng: 15.627368, web: "https://www.spruthuset.se/" },
+      { name: "Worlds Smallest Brewery", town: "Malmö", lat: 55.596615, lng: 12.995774, web: "https://malmoopera.se", info: "Vid Operagrillen" },
+      { name: "Värmdö Bryggeri", town: "Värmdö", lat: 59.308712, lng: 18.378659, web: "https://varmdobryggeri.se", info: "Kommer kanske brygga pastry pils i framtiden" },
+      { name: "Västergården Bryggeri", town: "Norrtälje", lat: 59.308726, lng: 18.378690, web: "https://vg-bryggeri.se" },
+      { name: "Uncharted Brewing Company", town: "Eslöv", lat: 55.845220, lng: 13.311288, web: "https://uncharted-brewing.com" },
+      { name: "Två Feta Grisar", town: "Hisings Backa", lat: 57.721967, lng: 11.968481 },
+      { name: "Åbro Bryggeri", town: "Vimmerby", lat: 57.667289, lng: 15.834100, web: "https://abro.se", info: "Grundat 1856" },
+      { name: "Åhus Bryggeri & Restaurang", town: "Åhus", lat: 55.925917, lng: 14.300608, web: "https://ahusbryggeri.se" },
+      { name: "Åsalid Bryggeri", town: "Falköping", lat: 58.164684, lng: 13.503769, web: "https://asalidbryggeri.se" },
+      { name: "Ängöl", town: "Kalmar", lat: 56.672720, lng: 16.326497, web: "https://kvartersbryggeriet.se" },
+      { name: "Örebro Brygghus", town: "Örebro", lat: 59.259335, lng: 15.185978, web: "https://orebrobrygghus.se" },
+      { name: "Borns Bryggeri", town: "Alfta", lat: 61.340919, lng: 16.047264, web: "https://borns.se", info: "Producerar svagdricka" },
+      { name: "Hjo Bryggeri", town: "Hjo", lat: 58.310227, lng: 14.286183, },
+      { name: "Sandhems Bryggeri", town: "Mullsjö", lat: 57.960655, lng: 13.765258, },
+    ];
+
+
+    const map = L.map('map').setView([62.0, 15.0], 5);
+
+    L.maplibreGL({
+      style: 'https://tiles.openfreemap.org/styles/positron',
+      attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+    }).addTo(map);
+
+    // ---------------------------------------------------------------
+    // 3. THE MARKERS AND POPUPS
+    // ---------------------------------------------------------------
+    function esc(text) {
+      const d = document.createElement('div');
+      d.textContent = text;
+      return d.innerHTML;
+    }
+
+    breweries.forEach(b => {
+      let html = `<div class="popup"><h2>${esc(b.name)}</h2><p>${esc(b.town)}</p>`;
+      if (b.info) html += `<p>${esc(b.info)}</p>`;
+      if (b.web) html += `<p><a href="${esc(b.web)}" target="_blank" rel="noopener">Website</a></p>`;
+      html += `</div>`;
+
+      b.marker = L.circleMarker([b.lat, b.lng], {
+        radius: 7, color: "#2b2118", weight: 1.5,
+        fillColor: "#e0a030", fillOpacity: 0.95
+      }).addTo(map).bindPopup(html);
+    });
+
+    document.getElementById('count').textContent = `(${breweries.length})`;
+
+    // ---------------------------------------------------------------
+    // 4. SEARCH
+    // ---------------------------------------------------------------
+    const q = document.getElementById('q');
+    const list = document.getElementById('results');
+    let shown = [], active = -1;
+
+    // Ignore capital letters and accents, so "orebro" finds "Örebro"
+    const norm = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+    function render() {
+      list.innerHTML = "";
+      shown.forEach((b, i) => {
+        const li = document.createElement('li');
+        li.textContent = b.name;
+        const small = document.createElement('small');
+        small.textContent = b.town;
+        li.appendChild(small);
+        if (i === active) li.className = "active";
+        li.addEventListener('mousedown', e => { e.preventDefault(); goTo(b); });
+        list.appendChild(li);
+      });
+      list.style.display = shown.length ? "block" : "none";
+    }
+
+    function goTo(b) {
+      q.value = b.name;
+      shown = []; active = -1; render();
+      q.blur();
+      map.flyTo([b.lat, b.lng], 12, { duration: 1.5 });
+      map.once('moveend', () => b.marker.openPopup());
+    }
+
+    q.addEventListener('input', () => {
+      const t = norm(q.value.trim());
+      active = -1;
+      if (!t) { shown = []; render(); return; }
+      shown = breweries
+        .filter(b => norm(b.name + " " + b.town).includes(t))
+        .sort((a, b) => norm(b.name).startsWith(t) - norm(a.name).startsWith(t))
+        .slice(0, 8);
+      render();
+    });
+
+    q.addEventListener('keydown', e => {
+      if (e.key === "ArrowDown") { active = Math.min(active + 1, shown.length - 1); render(); e.preventDefault(); }
+      else if (e.key === "ArrowUp") { active = Math.max(active - 1, 0); render(); e.preventDefault(); }
+      else if (e.key === "Enter" && shown.length) { goTo(shown[active >= 0 ? active : 0]); }
+      else if (e.key === "Escape") { shown = []; render(); }
+    });
+
+    q.addEventListener('blur', () => { shown = []; render(); });
+  </script>
+</body>
+</html>
